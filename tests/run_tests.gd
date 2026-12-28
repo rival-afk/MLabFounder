@@ -27,7 +27,7 @@ func _initialize() -> void:
 		"test_debt_repossession",
 		"test_bankruptcy_reset",
 		"test_no_offline_income",
-		"test_rnd_timer",
+		"test_research_paid_cycle",
 		"test_goals",
 		"test_save_roundtrip",
 		"test_format_helpers",
@@ -102,7 +102,7 @@ func test_new_state() -> bool:
 	eq(float(s["cash"]), 60000.0, "normal start cash")
 	eq(s["centers"].size(), 0, "no centers at start")
 	eq(s["difficulty"], "normal", "difficulty stored")
-	almost(float(s["rnd_timer"]), Balance.RND_CYCLE, "rnd timer starts full")
+	almost(float(s["rnd_timer"]), 0.0, "R&D starts idle: nothing researches by itself")
 	var h: Dictionary = Economy.new_state("hardcore")
 	eq(float(h["cash"]), 50000.0, "hardcore start cash")
 	eq(Economy.new_state("nonsense")["difficulty"], "normal", "unknown difficulty falls back to normal")
@@ -354,7 +354,7 @@ func test_bankruptcy_reset() -> bool:
 	almost(float(s["cash"]), 60000.0, "fresh cash after bankruptcy")
 	eq(s["rnd_points"], 0, "R&D points reset")
 	eq(s["goals_done"].size(), 0, "goals reset")
-	almost(float(s["rnd_timer"]), Balance.RND_CYCLE, "R&D timer reset")
+	almost(float(s["rnd_timer"]), 0.0, "R&D is idle after bankruptcy")
 	ok(has_event(s, "Банкротство", "bad"), "bankruptcy event emitted")
 	return true
 
@@ -381,19 +381,62 @@ func test_no_offline_income() -> bool:
 	SaveGame.delete_save(path)
 	return true
 
-func test_rnd_timer() -> bool:
+func test_research_paid_cycle() -> bool:
+	# Regression: R&D must NOT run on its own from the first second.
 	var s: Dictionary = Economy.new_state("normal")
+	ok(not Economy.research_active(s), "research is idle on a fresh state")
+	Economy.step(s, 500.0)
+	eq(int(s["rnd_points"]), 0, "no R&D points without a started cycle")
+	almost(float(s["rnd_timer"]), 0.0, "timer stays at zero while idle")
+	almost(Economy.rnd_progress(s), 0.0, "idle progress is zero")
+	ok(not has_event(s, "R&D"), "idle R&D emits no events")
+
+	# Starting costs money up front ($25K for the first cycle) and fails when broke.
+	almost(Economy.research_cost(s), 25000.0, "first cycle price")
+	s["cash"] = 10000.0
+	var poor: Dictionary = Economy.start_research(s)
+	ok(not poor["ok"], "cannot start research without money")
+	ok(str(poor["reason"]).findn("Не хватает") >= 0, "reason explains missing money")
+	almost(float(s["cash"]), 10000.0, "failed start does not charge")
+	ok(not Economy.research_active(s), "failed start leaves R&D idle")
+
+	s["cash"] = 100000.0
+	Economy.drain_events(s)
+	var res: Dictionary = Economy.start_research(s)
+	ok(res["ok"], "research starts when paid")
+	almost(float(s["cash"]), 75000.0, "$25K charged up front")
+	ok(Economy.research_active(s), "research is active")
+	almost(float(s["rnd_timer"]), 180.0, "cycle lasts 180 s")
+	ok(has_event(s, "исследование запущено", "info"), "start event emitted")
+	var again: Dictionary = Economy.start_research(s)
+	ok(not again["ok"], "cannot start a second cycle while one is running")
+	ok(str(again["reason"]).findn("уже идёт") >= 0, "reason mentions running research")
+
 	Economy.step(s, 90.0)
-	almost(float(s["rnd_timer"]), 90.0, "timer ticks down")
-	eq(int(s["rnd_points"]), 0, "no point before cycle ends")
+	almost(float(s["rnd_timer"]), 90.0, "timer ticks down only while active")
 	almost(Economy.rnd_progress(s), 0.5, "progress 50%")
+	eq(int(s["rnd_points"]), 0, "no point before cycle ends")
 	Economy.drain_events(s)
 	Economy.step(s, 90.0)
-	eq(int(s["rnd_points"]), 1, "one R&D point after full cycle")
-	almost(float(s["rnd_timer"]), 180.0, "timer restarts")
-	ok(has_event(s, "R&D", "info"), "R&D event emitted")
-	Economy.step(s, 400.0)
-	eq(int(s["rnd_points"]), 3, "multiple cycles handled in one big step")
+	eq(int(s["rnd_points"]), 1, "one R&D point after the full cycle")
+	almost(float(s["rnd_timer"]), 0.0, "timer stops at zero instead of restarting")
+	ok(not Economy.research_active(s), "R&D goes idle after completion")
+	ok(has_event(s, "исследование завершено", "good"), "completion event emitted")
+	ok(s["goals_done"].has("first_research"), "first_research goal completed")
+
+	# No auto-restart: a long wait gives nothing until the next cycle is paid for.
+	Economy.step(s, 10000.0)
+	eq(int(s["rnd_points"]), 1, "still one point after a long idle wait")
+	almost(float(s["rnd_timer"]), 0.0, "idle timer never refills by itself")
+
+	# Next cycle is 35% more expensive.
+	var cost2: float = Economy.research_cost(s)
+	almost(cost2, round(25000.0 * 1.35 / 100.0) * 100.0, "next cycle is 35% pricier")
+	var cash_before: float = float(s["cash"])
+	ok(Economy.start_research(s)["ok"], "second cycle starts")
+	almost(float(s["cash"]), cash_before - cost2, "second cycle charged its own price")
+	Economy.step(s, 180.0)
+	eq(int(s["rnd_points"]), 2, "second completed cycle gives the second point")
 	return true
 
 func test_goals() -> bool:
@@ -404,8 +447,13 @@ func test_goals() -> bool:
 	ok(s["goals_done"].has("first_dc"), "first_dc goal completes on deploy")
 	ok(s["goals_done"].has("val_500k"), "valuation goal completes")
 	ok(s["goals_done"].has("val_2m"), "higher valuation goals complete in order")
+	ok(not s["goals_done"].has("first_research"), "research goal is not free: it needs a completed cycle")
 	ok(has_event(s, "Цель достигнута", "good"), "goal event emitted")
-	eq(str(Economy.current_goal(s)["id"]), "val_10m", "current goal advances")
+	eq(str(Economy.current_goal(s)["id"]), "first_research", "next goal after the first DC is R&D")
+	s["rnd_points"] = 1
+	Economy.check_goals(s)
+	ok(s["goals_done"].has("first_research"), "first_research goal completes after a finished cycle")
+	eq(str(Economy.current_goal(s)["id"]), "val_10m", "current goal advances to valuation")
 	var count_before: int = s["goals_done"].size()
 	Economy.check_goals(s)
 	eq(s["goals_done"].size(), count_before, "goals are not awarded twice")
@@ -489,7 +537,34 @@ func test_save_roundtrip() -> bool:
 	# Huge / NaN-ish values never reach the runtime state.
 	var weird: Dictionary = SaveGame.sanitize({"difficulty": "normal", "cash": INF, "rnd_timer": -5.0})
 	ok(is_finite(float(weird["cash"])), "non-finite cash replaced with the starting balance")
-	almost(float(weird["rnd_timer"]), Balance.RND_CYCLE, "broken R&D timer reset")
+	almost(float(weird["rnd_timer"]), 0.0, "negative R&D timer becomes idle, not a free cycle")
+	var weird2: Dictionary = SaveGame.sanitize({"difficulty": "normal", "rnd_timer": 99999.0})
+	almost(float(weird2["rnd_timer"]), Balance.RND_CYCLE, "R&D timer clamped to one cycle length")
+
+	# v1 -> v2 migration: the old free passive R&D timer is cancelled, points and cash are kept.
+	var old_path: String = "user://test_save_v1.json"
+	SaveGame.delete_save(old_path)
+	var old_file: FileAccess = FileAccess.open(old_path, FileAccess.WRITE)
+	old_file.store_string(JSON.stringify({
+		"version": 1, "difficulty": "normal", "cash": 123456.0, "centers": [],
+		"rnd_points": 4, "rnd_timer": 90.0, "goals_done": ["first_dc"],
+	}))
+	old_file.close()
+	var migrated: Dictionary = SaveGame.load_game(old_path)
+	almost(float(migrated["cash"]), 123456.0, "v1 cash kept")
+	eq(int(migrated["rnd_points"]), 4, "v1 R&D points kept")
+	almost(float(migrated["rnd_timer"]), 0.0, "v1 free passive R&D timer cancelled on migration")
+	ok(migrated["goals_done"].has("first_dc"), "v1 goals kept")
+	SaveGame.delete_save(old_path)
+	# A current-version save with an active cycle keeps its timer.
+	var cur_path: String = "user://test_save_v2.json"
+	SaveGame.delete_save(cur_path)
+	var cur: Dictionary = Economy.new_state("normal")
+	cur["cash"] = 100000.0
+	Economy.start_research(cur)
+	SaveGame.save_game(cur, cur_path)
+	almost(float(SaveGame.load_game(cur_path)["rnd_timer"]), 180.0, "v2 active research cycle persists")
+	SaveGame.delete_save(cur_path)
 	return true
 
 func test_format_helpers() -> bool:

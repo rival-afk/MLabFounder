@@ -11,7 +11,8 @@ const Balance = preload("res://scripts/core/balance.gd")
 const Catalog = preload("res://scripts/core/catalog.gd")
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 1
+## v2: DATACORE rename, R&D became a paid cycle started by the player (rnd_timer = 0 means idle).
+const SAVE_VERSION := 2
 
 
 static func _abs(path: String) -> String:
@@ -72,6 +73,10 @@ static func _load_file(path: String) -> Dictionary:
 	if ver < 1 or ver > SAVE_VERSION:
 		# Future (or nonsense) versions are refused rather than half-read.
 		return {}
+	if ver < 2:
+		# v1 ran a free passive R&D timer from the first second. In v2 research must be
+		# started and paid for, so an old running timer is cancelled instead of migrated.
+		raw["rnd_timer"] = 0.0
 	return sanitize(raw)
 
 
@@ -100,9 +105,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 	if not is_finite(float(state["cash"])):
 		state["cash"] = float(Economy.new_state(diff_id)["cash"])
 	state["rnd_points"] = maxi(0, int(raw.get("rnd_points", 0)))
-	state["rnd_timer"] = float(raw.get("rnd_timer", Balance.RND_CYCLE))
-	if not is_finite(float(state["rnd_timer"])) or float(state["rnd_timer"]) <= 0.0:
-		state["rnd_timer"] = Balance.RND_CYCLE
+	var timer: float = float(raw.get("rnd_timer", 0.0))
+	state["rnd_timer"] = clampf(timer, 0.0, Balance.RND_CYCLE) if is_finite(timer) else 0.0
 	state["play_time"] = maxf(0.0, float(raw.get("play_time", 0.0)))
 	state["total_earned"] = maxf(0.0, float(raw.get("total_earned", 0.0)))
 

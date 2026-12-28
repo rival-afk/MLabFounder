@@ -28,7 +28,7 @@ static func new_state(difficulty_id: String) -> Dictionary:
 		"cash": float(diff["start_cash"]),
 		"centers": [],
 		"rnd_points": 0,
-		"rnd_timer": Balance.RND_CYCLE,
+		"rnd_timer": 0.0,  # seconds left in the paid research cycle; 0 = idle, nothing ticks by itself
 		"play_time": 0.0,
 		"total_earned": 0.0,
 		"goals_done": [],
@@ -215,7 +215,45 @@ static func totals(state: Dictionary) -> Dictionary:
 
 
 static func rnd_progress(state: Dictionary) -> float:
+	## 0.0 when no research cycle is running; otherwise 0..1 progress of the current cycle.
+	if not research_active(state):
+		return 0.0
 	return clampf(1.0 - float(state.get("rnd_timer", 0.0)) / Balance.RND_CYCLE, 0.0, 1.0)
+
+
+# ---------------------------------------------------------------------------
+# R&D: research cycles are started manually and paid for up front.
+# Nothing "researches itself" while the player has not invested in it.
+# ---------------------------------------------------------------------------
+
+static func research_active(state: Dictionary) -> bool:
+	return float(state.get("rnd_timer", 0.0)) > EPS
+
+
+static func research_cost(state: Dictionary) -> float:
+	var points: int = int(state.get("rnd_points", 0))
+	return _round100(Balance.RND_BASE_COST * pow(Balance.RND_COST_GROWTH, points))
+
+
+static func can_start_research(state: Dictionary) -> Dictionary:
+	if research_active(state):
+		return _no("Исследование уже идёт")
+	var cost: float = research_cost(state)
+	if float(state["cash"]) + EPS < cost:
+		return _no("Не хватает %s" % Fmt.money(cost - float(state["cash"])))
+	return _ok()
+
+
+static func start_research(state: Dictionary) -> Dictionary:
+	var chk: Dictionary = can_start_research(state)
+	if not chk["ok"]:
+		return chk
+	var cost: float = research_cost(state)
+	state["cash"] = float(state["cash"]) - cost
+	state["rnd_timer"] = Balance.RND_CYCLE
+	_emit(state, "info", "R&D: исследование запущено • %s, готово через %s" % [Fmt.money(cost), Fmt.duration(Balance.RND_CYCLE)])
+	check_goals(state)
+	return _ok()
 
 
 # ---------------------------------------------------------------------------
@@ -393,12 +431,14 @@ static func step(state: Dictionary, dt: float) -> void:
 	var diff: Dictionary = diff_of(state)
 	state["play_time"] = float(state.get("play_time", 0.0)) + dt
 
-	# R&D points tick down independently of the economy.
-	state["rnd_timer"] = float(state["rnd_timer"]) - dt
-	while float(state["rnd_timer"]) <= 0.0:
-		state["rnd_timer"] = float(state["rnd_timer"]) + Balance.RND_CYCLE
-		state["rnd_points"] = int(state["rnd_points"]) + 1
-		_emit(state, "info", "R&D: +1 очко исследований (всего %d) • технологии в следующих версиях" % int(state["rnd_points"]))
+	# R&D only runs an already paid cycle. When it finishes, it stops: the next cycle
+	# must be started (and paid for) by the player again.
+	if float(state["rnd_timer"]) > 0.0:
+		state["rnd_timer"] = maxf(0.0, float(state["rnd_timer"]) - dt)
+		if float(state["rnd_timer"]) <= EPS:
+			state["rnd_timer"] = 0.0
+			state["rnd_points"] = int(state["rnd_points"]) + 1
+			_emit(state, "good", "R&D: исследование завершено, +1 очко (всего %d)" % int(state["rnd_points"]))
 
 	# Construction timers.
 	for c in state["centers"]:
@@ -461,6 +501,8 @@ static func check_goals(state: Dictionary) -> Array:
 		var reached: bool = false
 		if g["type"] == "dc":
 			reached = int(t["dc_count"]) >= int(g["value"])
+		elif g["type"] == "research":
+			reached = int(state.get("rnd_points", 0)) >= int(g["value"])
 		elif g["type"] == "valuation":
 			reached = float(t["valuation"]) >= float(g["value"])
 		if reached:
