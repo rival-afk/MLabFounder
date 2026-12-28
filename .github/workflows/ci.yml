@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  godot-tests:
+    name: Godot 4.7.2 headless tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT_VERSION: 4.7.2-stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
+          chmod +x godot
+          ./godot --version
+
+      - name: Import project
+        run: |
+          set -o pipefail
+          ./godot --headless --path . --import 2>&1 | tee import.log
+
+      - name: Unit tests (economy, save, formatting)
+        run: |
+          set -o pipefail
+          ./godot --headless --path . --script res://tests/run_tests.gd 2>&1 | tee unit.log
+          if grep -E '^[[:space:]]*(SCRIPT ERROR:|ERROR:|Parse Error:)' unit.log; then exit 1; fi
+          grep -Eq '^RESULT: [1-9][0-9]* passed, 0 failed' unit.log
+
+      - name: UI layout at desktop sizes
+        run: |
+          set -o pipefail
+          ./godot --headless --path . --script res://tests/test_ui_layout.gd 2>&1 | tee layout.log
+          if grep -E '^[[:space:]]*(SCRIPT ERROR:|ERROR:|Parse Error:)' layout.log; then exit 1; fi
+          grep -Eq '^UI layout: 0 failed' layout.log
+
+      - name: End-to-end first-session flow
+        run: |
+          set -o pipefail
+          ./godot --headless --path . --script res://tests/test_flow.gd 2>&1 | tee flow.log
+          if grep -E '^[[:space:]]*(SCRIPT ERROR:|ERROR:|Parse Error:)' flow.log; then exit 1; fi
+          grep -Eq '^FLOW RESULT: [1-9][0-9]* passed, 0 failed' flow.log
