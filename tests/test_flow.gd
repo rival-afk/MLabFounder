@@ -102,6 +102,14 @@ func _run() -> void:
 	_ok(not main.modal.visible, "start modal closed")
 	_ok(not SaveGame.has_save(), "a new game starts without a save file")
 
+	# 1b. Regression: R&D must not start by itself when the player has not invested in it.
+	await create_timer(0.3).timeout
+	await _frames(2)
+	_ok(int(main.state["rnd_points"]) == 0, "no R&D points on entry")
+	_ok(float(main.state["rnd_timer"]) == 0.0, "R&D timer stays idle until started")
+	_ok(main.hud._rnd_val.text == "не идёт", "HUD says R&D is not running")
+	_ok(main.hud._rnd_sub.text == "запустить", "HUD hints how to start research")
+
 	# 2. Choose a city and deploy the first DC through the panel button
 	main.map_view.city_clicked.emit("moscow")
 	await _frames(2)
@@ -141,6 +149,27 @@ func _run() -> void:
 	_ok(int(Economy.center_at(main.state, "moscow")["level"]) == 2, "DC expanded to Lv.2 via panel")
 	_ok(main.site_panel._structure_key.begins_with("owned|true|2|1"), "panel rebuilt for the new level")
 
+	# 4b. R&D is started manually from the HUD card: it costs money up front and only then ticks.
+	var cash_before_rnd: float = float(main.state["cash"])
+	var rnd_cost: float = Economy.research_cost(main.state)
+	main.hud.rnd_pressed.emit()
+	await _frames(2)
+	_ok(main.modal.visible, "research modal opened from the R&D card")
+	_ok(main.hud._nav_buttons["tech"].button_pressed, "Tech nav item is highlighted while the modal is open")
+	if not _press(main.modal, "Запустить исследование", "start research"):
+		return
+	await _frames(2)
+	_ok(Economy.research_active(main.state), "research cycle is active after pressing start")
+	_ok(absf(float(main.state["cash"]) - (cash_before_rnd - rnd_cost)) < 250.0, "research is charged up front")
+	_ok(absf(float(main.state["rnd_timer"]) - 180.0) < 3.0, "cycle timer is set to 180 s")
+	_ok(main.hud._rnd_val.text != "не идёт", "HUD switched from the idle hint to the countdown")
+	_ok(main.modal.visible and _find_button(main.modal, "Запустить исследование") == null, "modal rebuilt to show the running cycle")
+	if not _press(main.modal, "Понятно", "close research"):
+		return
+	await _frames(2)
+	_ok(not main.modal.visible, "research modal closed")
+	_ok(not main.hud._nav_buttons["tech"].button_pressed, "Tech nav item is released after closing")
+
 	# 5. Sell with confirmation
 	if not _press(main.site_panel, "Снести DC", "sell"):
 		return
@@ -151,9 +180,9 @@ func _run() -> void:
 	await _frames(2)
 	_ok(Economy.center_at(main.state, "moscow").is_empty(), "DC removed after confirmation")
 	_ok(main.site_panel._structure_key == "free", "panel returns to the free-city view")
-	# 5 000 000 − 30 000 (GPU) − 18 000 (cooling) − 600 000 (expand) = 4 352 000 before the sale;
+	# 5 000 000 − 30 000 (GPU) − 18 000 (cooling) − 600 000 (expand) − rnd_cost (R&D) before the sale;
 	# invested 663 000 → 45% refund = $298 400.
-	var expected_cash: float = 4352000.0 + round(663000.0 * 0.45 / 100.0) * 100.0
+	var expected_cash: float = 4352000.0 - rnd_cost + round(663000.0 * 0.45 / 100.0) * 100.0
 	_ok(absf(float(main.state["cash"]) - expected_cash) < 100.0, "sale refund credited (cash %.0f, expected ~%.0f)" % [float(main.state["cash"]), expected_cash])
 
 	# 6. Settings: save, then reset with confirmation

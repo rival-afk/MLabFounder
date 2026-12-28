@@ -92,15 +92,18 @@ func close() -> void:
 		cb.call()
 
 
-func _title_row(title: String, subtitle: String, icon_name: String = "") -> HBoxContainer:
+func _title_row(title: String, subtitle: String, icon_name: String = "", danger: bool = false) -> HBoxContainer:
 	var h: HBoxContainer = UiKit.hbox(12)
 	if icon_name != "":
 		var tile: PanelContainer = PanelContainer.new()
-		tile.custom_minimum_size = Vector2(40, 40)
+		tile.custom_minimum_size = Vector2(38, 38)
 		tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tile.add_theme_stylebox_override("panel", UiKit.sb(Color(UiKit.CYAN, 0.13), 11, Color(UiKit.CYAN, 0.35), 1, 0.0, 0.0))
+		if danger:
+			tile.add_theme_stylebox_override("panel", UiKit.sb(Color(UiKit.RED, 0.07), 10, Color(UiKit.RED, 0.28), 1, 0.0, 0.0))
+		else:
+			tile.add_theme_stylebox_override("panel", UiKit.sb(Color(1, 1, 1, 0.04), 10, Color(1, 1, 1, 0.10), 1, 0.0, 0.0))
 		var ic: TextureRect = TextureRect.new()
-		ic.texture = Icons.get_icon(icon_name, UiKit.CYAN, 22)
+		ic.texture = Icons.get_icon(icon_name, UiKit.RED if danger else UiKit.TEXT_DIM, 20)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		tile.add_child(ic)
@@ -129,20 +132,12 @@ func open_start(on_start: Callable) -> void:
 	_open(640.0, false)
 	_selected_diff = "normal"
 
-	var brand: HBoxContainer = UiKit.hbox(14)
-	var tile: PanelContainer = PanelContainer.new()
-	tile.custom_minimum_size = Vector2(52, 52)
-	tile.add_theme_stylebox_override("panel", UiKit.sb(Color(UiKit.CYAN, 0.13), 14, Color(UiKit.CYAN, 0.35), 1, 0.0, 0.0))
-	var ic: TextureRect = TextureRect.new()
-	ic.texture = Icons.get_icon("building", UiKit.CYAN, 28)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	tile.add_child(ic)
-	brand.add_child(tile)
+	var brand: HBoxContainer = UiKit.hbox(12)
+	brand.add_child(UiKit.brand_mark(60))
 	var bv: VBoxContainer = UiKit.vbox(1)
 	bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bv.add_child(UiKit.label("MLab Founder", 28, UiKit.TEXT, "semibold"))
-	bv.add_child(UiKit.label("AI data center tycoon  •  v0.1", 12, UiKit.TEXT_FAINT, "medium"))
+	bv.add_child(UiKit.label("DATACORE", 30, UiKit.TEXT, "semibold"))
+	bv.add_child(UiKit.label("AI data center tycoon  •  v0.2", 12, UiKit.TEXT_FAINT, "medium"))
 	brand.add_child(bv)
 	_box.add_child(brand)
 
@@ -178,7 +173,7 @@ func open_start(on_start: Callable) -> void:
 func _build_difficulty_card(diff_id: String) -> Button:
 	var diff: Dictionary = Balance.difficulty(diff_id)
 	var is_hard: bool = diff_id == "hardcore"
-	var accent: Color = UiKit.AMBER if is_hard else UiKit.CYAN
+	var accent: Color = UiKit.AMBER if is_hard else UiKit.TEXT_DIM
 
 	var b: Button = Button.new()
 	b.theme_type_variation = "ChoiceButton"
@@ -210,7 +205,7 @@ func _build_difficulty_card(diff_id: String) -> Button:
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(ic)
-	var title: Label = UiKit.label(str(diff["name"]), 18, UiKit.TEXT if not is_hard else Color("ffd27a"), "semibold")
+	var title: Label = UiKit.label(str(diff["name"]), 18, UiKit.TEXT, "semibold")
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(title)
 	v.add_child(head)
@@ -251,18 +246,59 @@ func open_info(title: String, subtitle: String, body: String, icon_name: String 
 
 
 # ---------------------------------------------------------------------------
+# R&D: paid research cycles. Nothing runs until the player starts (and pays for) a cycle.
+# ---------------------------------------------------------------------------
+
+func open_research(state: Dictionary, on_start: Callable, on_close: Callable = Callable()) -> void:
+	_open(540.0, true, on_close)
+	_box.add_child(_title_row("Исследования", "R&D • очки за оплаченные циклы", "tech"))
+
+	var active: bool = Economy.research_active(state)
+	var cost: float = Economy.research_cost(state)
+	var chk: Dictionary = Economy.can_start_research(state)
+
+	var info: PanelContainer = UiKit.panel("Card")
+	var v: VBoxContainer = UiKit.vbox(7)
+	info.add_child(v)
+	_kv(v, "Очки исследований", str(int(state.get("rnd_points", 0))))
+	_kv(v, "Статус", ("идёт • осталось " + Fmt.duration(float(state["rnd_timer"]))) if active else "не запущено",
+		UiKit.TEXT if active else UiKit.TEXT_DIM)
+	_kv(v, "Цена следующего цикла", Fmt.money(cost))
+	_kv(v, "Длительность цикла", Fmt.duration(Balance.RND_CYCLE))
+	_box.add_child(info)
+
+	_box.add_child(UiKit.label(
+		"R&D не идёт само по себе: цикл запускается вручную и стоит денег вперёд. Одно завершённое исследование даёт одно очко, после чего таймер останавливается. Дерево технологий появится в следующих версиях.",
+		13, UiKit.TEXT_DIM, "regular", true))
+
+	if active:
+		_box.add_child(UiKit.label("Цикл уже запущен. Когда он закончится, таймер остановится — следующий запускается вручную.", 12, UiKit.TEXT_DIM, "regular", true))
+	else:
+		var start_btn: Button = UiKit.button("Запустить исследование • %s" % Fmt.money(cost), "PrimaryButton", "", UiKit.PRIMARY_TEXT, 46.0)
+		start_btn.disabled = not bool(chk["ok"])
+		start_btn.pressed.connect(func() -> void: on_start.call())
+		_box.add_child(start_btn)
+		if not bool(chk["ok"]):
+			_box.add_child(UiKit.label(str(chk["reason"]), 12, UiKit.TEXT_DIM, "medium", true))
+
+	var close_btn: Button = UiKit.button("Понятно", "", "", UiKit.TEXT, 42.0)
+	close_btn.pressed.connect(close)
+	_box.add_child(close_btn)
+
+
+# ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
 
 func open_settings(state: Dictionary, totals: Dictionary, on_save: Callable, on_reset: Callable, on_github: Callable) -> void:
 	_open(560.0, true)
 	var diff: Dictionary = Balance.difficulty(str(state["difficulty"]))
-	_box.add_child(_title_row("Настройки", "MLab Founder v0.1.0 • один слот сохранения", "settings"))
+	_box.add_child(_title_row("Настройки", "DATACORE v0.2.0 • один слот сохранения", "settings"))
 
 	var stats: PanelContainer = UiKit.panel("Card")
 	var sv: VBoxContainer = UiKit.vbox(7)
 	stats.add_child(sv)
-	_kv(sv, "Сложность", str(diff["name"]), UiKit.AMBER if str(state["difficulty"]) == "hardcore" else UiKit.CYAN)
+	_kv(sv, "Сложность", str(diff["name"]), UiKit.TEXT)
 	_kv(sv, "В игре", Fmt.duration(float(state.get("play_time", 0.0))))
 	_kv(sv, "Заработано", Fmt.money(float(state.get("total_earned", 0.0))))
 	_kv(sv, "Дата-центров", "%d / 12" % int(totals["dc_count"]))
@@ -274,7 +310,7 @@ func open_settings(state: Dictionary, totals: Dictionary, on_save: Callable, on_
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	save_btn.pressed.connect(func() -> void: on_save.call())
 	buttons.add_child(save_btn)
-	var reset_btn: Button = UiKit.button("Сбросить прогресс", "DangerButton", "reset", Color("ff8a8a"), 42.0)
+	var reset_btn: Button = UiKit.button("Сбросить прогресс", "DangerButton", "reset", Color("e0a5a1"), 42.0)
 	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset_btn.pressed.connect(func() -> void: on_reset.call())
 	buttons.add_child(reset_btn)
@@ -307,7 +343,9 @@ func _kv(parent: Container, key: String, value: String, value_color: Color = UiK
 	var k: Label = UiKit.label(key, 13, UiKit.TEXT_DIM, "regular")
 	k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(k)
-	h.add_child(UiKit.label(value, 13, value_color, "semibold"))
+	var v: Label = UiKit.label(value, 12, value_color, "mono_semibold")
+	v.add_theme_font_override("font", UiKit.font("mono_semibold"))
+	h.add_child(v)
 	parent.add_child(h)
 
 
@@ -317,7 +355,7 @@ func _kv(parent: Container, key: String, value: String, value_color: Color = UiK
 
 func confirm(title: String, body: String, confirm_text: String, on_confirm: Callable, danger: bool = true) -> void:
 	_open(500.0, true)
-	_box.add_child(_title_row(title, "", "trash" if danger else "info"))
+	_box.add_child(_title_row(title, "", "trash" if danger else "info", danger))
 	_box.add_child(UiKit.label(body, 13, UiKit.TEXT_DIM, "regular", true))
 	_box.add_child(UiKit.spacer(false, Vector2(0, 4)))
 	var row: HBoxContainer = UiKit.hbox(10)
@@ -327,7 +365,7 @@ func confirm(title: String, body: String, confirm_text: String, on_confirm: Call
 	cancel.pressed.connect(close)
 	row.add_child(cancel)
 	var go: Button = UiKit.button(confirm_text, "DangerButton" if danger else "PrimaryButton",
-		"" if danger else "check", Color("ff8a8a") if danger else UiKit.PRIMARY_TEXT, 44.0)
+		"" if danger else "check", Color("e0a5a1") if danger else UiKit.PRIMARY_TEXT, 44.0)
 	go.custom_minimum_size.x = 190
 	go.pressed.connect(func() -> void:
 		var cb: Callable = on_confirm

@@ -22,19 +22,19 @@ const AUTOSAVE_INTERVAL := 5.0
 const NAV_INFO := {
 	"infra": {
 		"title": "Инфраструктура", "icon": "infra",
-		"body": "Здесь будет обзор всей сети: суммарные нагрузка, нагрев и КПД, сортировка дата-центров по слабым местам и быстрые переходы к ним.\n\nВ v0.1 всё это уже доступно на карте: кликни по DC, чтобы увидеть его телеметрию, а карточки сверху показывают сумму по всей сети.",
+		"body": "Здесь будет обзор всей сети: суммарные нагрузка, нагрев и КПД, сортировка дата-центров по слабым местам и быстрые переходы к ним.\n\nВ v0.2 всё это уже доступно на карте: кликни по DC, чтобы увидеть его телеметрию, а карточки сверху показывают сумму по всей сети.",
 	},
 	"models": {
 		"title": "Модели", "icon": "models",
-		"body": "Линейка моделей (Lite / Medium / Flagship) и обучение на свободных GPU — следующий большой шаг после v0.1. В оригинале здесь были Open-Source релизы и крошечные стартовые модели; перенесём их без донатных ускорений.\n\nПока R&D-таймер в верхней панели просто копит очки исследований.",
+		"body": "Линейка моделей (Lite / Medium / Flagship) и обучение на свободных GPU — следующий большой шаг. В оригинале здесь были Open-Source релизы и крошечные стартовые модели; перенесём их без донатных ускорений.\n\nОчки R&D для будущих технологий добываются в разделе «Технологии»: цикл исследований запускается вручную и стоит денег.",
 	},
 	"tech": {
-		"title": "Технологии", "icon": "tech",
-		"body": "Дерево исследований: Compute (поколения GPU), Thermals & DCs (охлаждение, регионы), AI Architecture и Business & R&D.\n\nВ оригинале R&D ускоряли за Robux — здесь этого не будет: только очки, которые капают со временем, и бонусы, заработанные игрой.",
+		"title": "Исследования", "icon": "tech",
+		"body": "R&D не идёт само по себе: цикл запускается вручную, стоит денег вперёд и длится 3 минуты. Одно завершённое исследование даёт одно очко, после чего таймер останавливается.\n\nДерево технологий (Compute, Thermals & DCs, AI Architecture, Business & R&D) появится в следующих версиях. В оригинале R&D ускоряли за Robux — здесь только оплата игровыми деньгами.",
 	},
 	"market": {
 		"title": "Маркет", "icon": "market",
-		"body": "Аудитория, тарифы Free / Pro / Ultra / API и рекламные планы. В v0.1 цена токена фиксированная, поэтому весь доход идёт с эффективных TPS.\n\nВ оригинале это была внутриигровая экономика без доната — перенесём как есть, но без VIP-надбавок к доходу.",
+		"body": "Аудитория, тарифы Free / Pro / Ultra / API и рекламные планы. В v0.2 цена токена фиксированная, поэтому весь доход идёт с эффективных TPS.\n\nВ оригинале это была внутриигровая экономика без доната — перенесём как есть, но без VIP-надбавок к доходу.",
 	},
 	"contracts": {
 		"title": "Контракты", "icon": "contracts",
@@ -71,7 +71,7 @@ func _ready() -> void:
 	theme = UiKit.build_theme()
 	var win: Window = get_window()
 	win.min_size = Vector2i(1120, 700)
-	win.title = "MLab Founder"
+	win.title = "DATACORE"
 
 	map_view = MapViewScript.new()
 	add_child(map_view)
@@ -91,6 +91,7 @@ func _ready() -> void:
 	map_view.city_clicked.connect(_on_city_clicked)
 	hud.nav_pressed.connect(_on_nav_pressed)
 	hud.settings_pressed.connect(_on_settings_pressed)
+	hud.rnd_pressed.connect(_on_research_requested)
 	site_panel.action.connect(_on_panel_action)
 	site_panel.closed.connect(_on_panel_closed)
 
@@ -174,7 +175,6 @@ func _process(delta: float) -> void:
 
 		var totals: Dictionary = Economy.totals(state)
 		hud.update_view(state, totals)
-		hud.set_dc_count(state["centers"].size())
 		hud.set_goal(Economy.current_goal(state))
 		site_panel.refresh(state)
 
@@ -263,9 +263,29 @@ func _confirm_sell() -> void:
 # HUD callbacks
 # ---------------------------------------------------------------------------
 
+func _on_research_requested() -> void:
+	if state.is_empty():
+		return
+	hud.set_nav_active("tech")
+	modal.open_research(state, _start_research, func() -> void: hud.set_nav_active("map"))
+
+
+func _start_research() -> void:
+	var res: Dictionary = Economy.start_research(state)
+	if bool(res["ok"]):
+		_handle_events()
+		_save_now()
+		# Re-open the modal so it shows the running cycle instead of the launch button.
+		modal.open_research(state, _start_research, func() -> void: hud.set_nav_active("map"))
+	else:
+		hud.show_toast(str(res["reason"]), "warn", 2.5)
+
 func _on_nav_pressed(id: String) -> void:
 	if id == "map":
 		hud.set_nav_active("map")
+		return
+	if id == "tech":
+		_on_research_requested()
 		return
 	var info: Dictionary = NAV_INFO.get(id, {})
 	modal.open_info(str(info.get("title", "В разработке")), "В разработке • следующий шаг роадмапа",
@@ -316,7 +336,12 @@ func _start_demo(mode: String) -> void:
 	_set_state(_demo_state(sel_city, diff))
 	if sel_city != "":
 		_on_city_clicked(sel_city)
-	if mode == "toast":
+	if mode == "idle":
+		state["rnd_timer"] = 0.0  # R&D idle: nothing researches until the player pays for a cycle
+	elif mode == "research":
+		state["rnd_timer"] = 0.0  # show the idle state with the "start research" action
+		_on_research_requested()
+	elif mode == "toast":
 		hud.show_toast("DC «Сингапур» введён в эксплуатацию", "good", 9.0)
 		hud.show_toast("Перегрев: выработка 67% от максимума", "warn", 9.0)
 	elif mode == "info":

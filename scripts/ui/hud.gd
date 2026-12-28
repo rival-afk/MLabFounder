@@ -1,9 +1,11 @@
 extends Control
-## HUD layer: top KPI bar, left navigation, status pills, ticker and toasts.
+## HUD layer: top KPI bar, left navigation, ticker (with the current goal) and toasts.
+## Deliberately quiet: neutral surfaces, mono figures, one accent for the R&D action.
 ## Only reflects state; all game logic lives in scripts/core/economy.gd.
 
 signal nav_pressed(id: String)
 signal settings_pressed
+signal rnd_pressed
 
 const UiKit = preload("res://scripts/ui/ui_kit.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -15,7 +17,7 @@ const NAV_ITEMS := [
 	{"id": "map", "icon": "map", "title": "Карта"},
 	{"id": "infra", "icon": "infra", "title": "Инфраструктура"},
 	{"id": "models", "icon": "models", "title": "Модели"},
-	{"id": "tech", "icon": "tech", "title": "Технологии"},
+	{"id": "tech", "icon": "tech", "title": "Технологии и R&D"},
 	{"id": "market", "icon": "market", "title": "Маркет"},
 	{"id": "contracts", "icon": "contracts", "title": "Контракты"},
 	{"id": "staff", "icon": "staff", "title": "Сотрудники"},
@@ -33,8 +35,7 @@ var _tps_sub: Label
 var _rnd_val: Label
 var _rnd_sub: Label
 var _rnd_bar: ProgressBar
-var _diff_pill: PanelContainer
-var _diff_dot: Label
+var _rnd_card: PanelContainer
 var _diff_lbl: Label
 var _dc_lbl: Label
 var _goal_lbl: Label
@@ -52,7 +53,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_topbar()
 	_build_sidebar()
-	_build_status()
 	_build_ticker()
 	_build_toasts()
 	set_nav_active("map")
@@ -78,6 +78,7 @@ func _kpi_card(caption: String) -> Dictionary:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.custom_minimum_size.x = 148
 	var v: VBoxContainer = UiKit.vbox(2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(v)
 	var top: HBoxContainer = UiKit.hbox(6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -104,29 +105,22 @@ func _build_topbar() -> void:
 	bar.offset_left = 14.0
 	bar.offset_right = -14.0
 	bar.offset_top = 12.0
-	bar.offset_bottom = 70.0
+	bar.offset_bottom = 68.0
 	add_child(bar)
 
-	# Brand
+	# Brand: icon mark + wordmark + current difficulty as quiet text
 	var brand: PanelContainer = UiKit.panel("KpiCard")
-	brand.custom_minimum_size.x = 226
+	brand.custom_minimum_size.x = 200
 	var bh: HBoxContainer = UiKit.hbox(10)
 	bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	brand.add_child(bh)
-	var logo: PanelContainer = PanelContainer.new()
-	logo.custom_minimum_size = Vector2(36, 36)
-	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	logo.add_theme_stylebox_override("panel", UiKit.sb(Color(UiKit.CYAN, 0.13), 10, Color(UiKit.CYAN, 0.35), 1, 0.0, 0.0))
-	var logo_icon: TextureRect = TextureRect.new()
-	logo_icon.texture = Icons.get_icon("building", UiKit.CYAN, 20)
-	logo_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	logo.add_child(logo_icon)
-	bh.add_child(logo)
+	bh.add_child(UiKit.brand_mark(38))
 	var bv: VBoxContainer = UiKit.vbox(0)
 	bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bv.add_child(UiKit.label("MLab Founder", 15, UiKit.TEXT, "semibold"))
-	bv.add_child(UiKit.label("AI data center tycoon", 11, UiKit.TEXT_FAINT, "regular"))
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(UiKit.label("DATACORE", 16, UiKit.TEXT, "semibold"))
+	_diff_lbl = UiKit.label("Обычная", 11, UiKit.TEXT_DIM, "regular")
+	bv.add_child(_diff_lbl)
 	bh.add_child(bv)
 	bar.add_child(brand)
 
@@ -149,14 +143,20 @@ func _build_topbar() -> void:
 	k = _kpi_card("Токены")
 	_tps_val = k["val"]
 	_tps_sub = k["sub"]
+	_dc_lbl = k["sub"]
 	bar.add_child(k["card"])
 
 	k = _kpi_card("R&D")
 	_rnd_val = k["val"]
 	_rnd_sub = k["sub"]
-	_rnd_bar = UiKit.bar(UiKit.CYAN, 4.0)
+	_rnd_bar = UiKit.bar(UiKit.ICE, 4.0)
 	(k["vbox"] as VBoxContainer).add_child(_rnd_bar)
-	bar.add_child(k["card"])
+	_rnd_card = k["card"]
+	_rnd_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rnd_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_rnd_card.tooltip_text = "Открыть исследования R&D"
+	_rnd_card.gui_input.connect(_on_rnd_card_input)
+	bar.add_child(_rnd_card)
 
 	# Settings
 	var gear: Button = Button.new()
@@ -166,11 +166,16 @@ func _build_topbar() -> void:
 	gear.custom_minimum_size = Vector2(54, 0)
 	gear.tooltip_text = "Настройки"
 	gear.add_theme_constant_override("icon_max_width", 22)
-	gear.add_theme_stylebox_override("normal", UiKit.sb(Color(UiKit.PANEL, 0.88), 14, UiKit.BORDER, 1, 8, 8))
-	gear.add_theme_stylebox_override("hover", UiKit.sb(Color("1a2536"), 14, UiKit.BORDER_STRONG, 1, 8, 8))
-	gear.add_theme_stylebox_override("pressed", UiKit.sb(Color(UiKit.CYAN, 0.14), 14, Color(UiKit.CYAN, 0.4), 1, 8, 8))
+	gear.add_theme_stylebox_override("normal", UiKit.sb(Color(UiKit.PANEL, 0.9), 12, UiKit.BORDER, 1, 8, 8))
+	gear.add_theme_stylebox_override("hover", UiKit.sb(Color("1d2025"), 12, UiKit.BORDER_STRONG, 1, 8, 8))
+	gear.add_theme_stylebox_override("pressed", UiKit.sb(Color(1, 1, 1, 0.1), 12, Color(1, 1, 1, 0.14), 1, 8, 8))
 	gear.pressed.connect(func() -> void: settings_pressed.emit())
 	bar.add_child(gear)
+
+
+func _on_rnd_card_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		rnd_pressed.emit()
 
 
 # ---------------------------------------------------------------------------
@@ -185,8 +190,8 @@ func _build_sidebar() -> void:
 	side.anchor_bottom = 1.0
 	side.offset_left = 14.0
 	side.offset_right = 72.0
-	side.offset_top = 84.0
-	side.offset_bottom = -66.0
+	side.offset_top = 82.0
+	side.offset_bottom = -64.0
 	side.grow_vertical = Control.GROW_DIRECTION_END
 	add_child(side)
 
@@ -228,51 +233,11 @@ func set_nav_active(id: String) -> void:
 			continue
 		var is_active: bool = item_id == _active_nav
 		b.set_pressed_no_signal(is_active)
-		b.icon = Icons.get_icon(str(item["icon"]), UiKit.CYAN if is_active else UiKit.TEXT_DIM, 22)
+		b.icon = Icons.get_icon(str(item["icon"]), UiKit.TEXT if is_active else UiKit.TEXT_DIM, 22)
 
 
 # ---------------------------------------------------------------------------
-# Status pills (top right)
-# ---------------------------------------------------------------------------
-
-func _build_status() -> void:
-	var row: HBoxContainer = UiKit.hbox(8)
-	row.anchor_left = 0.25
-	row.anchor_right = 1.0
-	row.anchor_top = 0.0
-	row.anchor_bottom = 0.0
-	row.offset_left = 0.0
-	row.offset_right = -16.0
-	row.offset_top = 84.0
-	row.offset_bottom = 116.0
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(row)
-
-	_diff_pill = UiKit.panel("Pill")
-	var dh: HBoxContainer = UiKit.hbox(6)
-	dh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_diff_dot = UiKit.label("●", 8, UiKit.CYAN)
-	_diff_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_diff_lbl = UiKit.label("Обычная", 12, UiKit.TEXT, "semibold")
-	dh.add_child(_diff_dot)
-	dh.add_child(_diff_lbl)
-	_diff_pill.add_child(dh)
-	row.add_child(_diff_pill)
-
-	var dc_pill: PanelContainer = UiKit.panel("Pill")
-	_dc_lbl = UiKit.label("DC 0 / 12", 12, UiKit.TEXT_DIM, "medium")
-	dc_pill.add_child(_dc_lbl)
-	row.add_child(dc_pill)
-
-	var goal_pill: PanelContainer = UiKit.panel("Pill")
-	_goal_lbl = UiKit.label("Цель: —", 12, UiKit.AMBER, "semibold")
-	goal_pill.add_child(_goal_lbl)
-	row.add_child(goal_pill)
-
-
-# ---------------------------------------------------------------------------
-# Ticker
+# Ticker: current goal + rotating hint
 # ---------------------------------------------------------------------------
 
 func _build_ticker() -> void:
@@ -283,22 +248,25 @@ func _build_ticker() -> void:
 	ticker.anchor_bottom = 1.0
 	ticker.offset_left = 84.0
 	ticker.offset_right = -16.0
-	ticker.offset_top = -46.0
+	ticker.offset_top = -44.0
 	ticker.offset_bottom = -12.0
 	add_child(ticker)
-	var h: HBoxContainer = UiKit.hbox(8)
+	var h: HBoxContainer = UiKit.hbox(10)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dot: Label = UiKit.label("●", 8, UiKit.CYAN)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_goal_lbl = UiKit.label("Цель: —", 12, UiKit.TEXT, "medium")
+	_goal_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(_goal_lbl)
+	var sep: ColorRect = ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.14)
+	sep.custom_minimum_size = Vector2(1, 12)
+	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(sep)
 	_ticker_lbl = UiKit.label(Balance.TICKER[0], 12, UiKit.TEXT_DIM, "regular")
 	_ticker_lbl.clip_text = true
 	_ticker_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ticker_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(dot)
 	h.add_child(_ticker_lbl)
-	var mode: Label = UiKit.label("Режим: карта", 11, UiKit.TEXT_FAINT, "medium")
-	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(mode)
 	ticker.add_child(h)
 
 
@@ -314,7 +282,7 @@ func _build_toasts() -> void:
 	_toast_box.anchor_bottom = 0.0
 	_toast_box.offset_left = 0.0
 	_toast_box.offset_right = 0.0
-	_toast_box.offset_top = 126.0
+	_toast_box.offset_top = 86.0
 	_toast_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -324,7 +292,7 @@ func _build_toasts() -> void:
 func show_toast(text: String, kind: String = "info", duration: float = -1.0) -> void:
 	if _toast_box == null or text == "":
 		return
-	var col: Color = UiKit.CYAN
+	var col: Color = UiKit.ICE
 	match kind:
 		"good": col = UiKit.GREEN
 		"warn": col = UiKit.AMBER
@@ -334,10 +302,10 @@ func show_toast(text: String, kind: String = "info", duration: float = -1.0) -> 
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var h: HBoxContainer = UiKit.hbox(9)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dot: Label = UiKit.label("●", 9, col)
+	var dot: Label = UiKit.label("●", 8, col)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(dot)
-	h.add_child(UiKit.label(text, 13, Color("ffe4e4") if kind == "bad" else UiKit.TEXT, "semibold" if kind == "bad" else "medium"))
+	h.add_child(UiKit.label(text, 13, Color("f4d6d4") if kind == "bad" else UiKit.TEXT, "medium"))
 	p.add_child(h)
 	_toast_box.add_child(p)
 	while _toast_box.get_child_count() > 3:
@@ -383,24 +351,17 @@ func update_view(state: Dictionary, totals: Dictionary) -> void:
 	if int(totals["overheat_count"]) > 0:
 		_set_label(_tps_sub, "перегрев: %d" % int(totals["overheat_count"]), UiKit.AMBER)
 	else:
-		_set_label(_tps_sub, "DC в сети: %d" % int(totals["online_count"]), UiKit.TEXT_DIM)
+		_set_label(_tps_sub, "DC %d / 12" % int(totals["dc_count"]), UiKit.TEXT_DIM)
 
-	_set_label(_rnd_val, Fmt.duration(float(state["rnd_timer"])))
-	_set_label(_rnd_sub, "очки: %d" % int(state["rnd_points"]))
-	_rnd_bar.value = Economy.rnd_progress(state)
-
-
-func set_difficulty(difficulty_id: String) -> void:
-	var diff: Dictionary = Balance.difficulty(difficulty_id)
-	_diff_lbl.text = str(diff["name"])
-	if difficulty_id == "hardcore":
-		_diff_dot.add_theme_color_override("font_color", UiKit.AMBER)
-		_diff_lbl.add_theme_color_override("font_color", UiKit.AMBER)
-		_diff_pill.add_theme_stylebox_override("panel", UiKit.sb(Color(UiKit.AMBER, 0.08), 14, Color(UiKit.AMBER, 0.38), 1, 11, 5))
+	# R&D: a paid cycle started by the player. Idle by default — make that obvious and clickable.
+	if Economy.research_active(state):
+		_set_label(_rnd_val, Fmt.duration(float(state["rnd_timer"])), UiKit.TEXT)
+		_set_label(_rnd_sub, "очки: %d" % int(state["rnd_points"]), UiKit.TEXT_DIM)
+		_rnd_bar.value = Economy.rnd_progress(state)
 	else:
-		_diff_dot.add_theme_color_override("font_color", UiKit.CYAN)
-		_diff_lbl.add_theme_color_override("font_color", UiKit.TEXT)
-		_diff_pill.add_theme_stylebox_override("panel", UiKit.sb(Color(UiKit.PANEL, 0.88), 14, UiKit.BORDER, 1, 11, 5))
+		_set_label(_rnd_val, "не идёт", UiKit.TEXT_DIM)
+		_set_label(_rnd_sub, "запустить", UiKit.ICE)
+		_rnd_bar.value = 0.0
 
 
 func set_ticker(text: String) -> void:
@@ -410,12 +371,18 @@ func set_ticker(text: String) -> void:
 	_ticker_t = 0.0
 
 
+func set_difficulty(difficulty_id: String) -> void:
+	_diff_lbl.text = str(Balance.difficulty(difficulty_id)["name"])
+
+
 func set_dc_count(count: int) -> void:
-	_set_label(_dc_lbl, "DC %d / %d" % [count, 12])
+	# Kept for compatibility with callers; the visible counter lives in the "Токены" card.
+	if _dc_lbl == null:
+		return
 
 
 func set_goal(goal: Dictionary) -> void:
 	if goal.is_empty():
 		_set_label(_goal_lbl, "Все цели достигнуты", UiKit.GREEN)
 	else:
-		_set_label(_goal_lbl, "Цель: " + str(goal["text"]), UiKit.AMBER if str(goal["id"]) == "first_dc" else UiKit.TEXT)
+		_set_label(_goal_lbl, "Цель: " + str(goal["text"]), UiKit.TEXT)

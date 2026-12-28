@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 rival-afk and MLab Founder contributors
+Copyright (c) 2026 rival-afk and DATACORE contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -21,12 +21,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Third-party materials:
+- App icon (icon.png): created by the project owner.
 - Inter font (assets/fonts/Inter-*.ttf): SIL Open Font License 1.1, see assets/fonts/Inter-LICENSE.txt
 - JetBrains Mono font (assets/fonts/JetBrainsMono-*.ttf): SIL Open Font License 1.1, see assets/fonts/JetBrainsMono-OFL.txt
 - Land outlines (data/land.json): derived from Natural Earth 1:110m land, public domain, https://www.naturalearthdata.com/
 - Inline UI icons (scripts/ui/icons.gd): original SVG paths inspired by the Lucide icon set (ISC License), https://lucide.dev/
 - Godot Engine: MIT, https://godotengine.org/license
 
-MLab Founder is an unofficial fan-made port inspired by a Roblox game. It is not
+DATACORE (formerly MLab Founder) is an unofficial fan-made port inspired by a Roblox game. It is not
 affiliated with Roblox Corporation or the original game's authors. Original
 screenshots and assets are not part of this repository.

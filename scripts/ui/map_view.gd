@@ -217,17 +217,17 @@ func _draw() -> void:
 
 	for s in _stars:
 		var tw: float = 0.5 + 0.5 * sin(_time * float(s["speed"]) + float(s["phase"]))
-		draw_circle(s["pos"], float(s["r"]), Color(0.74, 0.84, 1.0, 0.14 + 0.34 * tw))
+		draw_circle(s["pos"], float(s["r"]), Color(1.0, 1.0, 1.0, 0.07 + 0.2 * tw))
 
 	if not _geo_ready:
 		return
 
-	# Land
-	var land_fill: Color = Color("0e1828")
-	var coast: Color = Color(0.52, 0.70, 0.92, 0.11)
+	# Land: two neutral steps above the background, coastline as a white hairline.
+	var land_fill: Color = Color("16191e")
+	var coast: Color = Color(1.0, 1.0, 1.0, 0.08)
 	for pts in _land_paths:
 		draw_colored_polygon(pts, land_fill)
-		draw_polyline(pts, coast, 1.0, true)
+		draw_polyline(pts, coast, 1.6, true)
 
 	var centers: Dictionary = {}
 	var online_cities: Dictionary = {}
@@ -251,18 +251,19 @@ func _draw() -> void:
 		var boost: float = 1.0 + 0.15 * float(int(c["level"]) - 1)
 		for part in parts:
 			var a: float = 0.5 + 0.5 * sin(_time * float(part["speed"]) + float(part["phase"]))
-			var alpha: float = (0.16 + 0.34 * a) * (1.0 if online else 0.35)
-			draw_circle(pos + (part["off"] as Vector2) * boost, float(part["r"]), Color(1.0, 0.72, 0.27, alpha))
+			# "Data dust": quiet neutral specks around active sites, no colour.
+			var alpha: float = (0.05 + 0.12 * a) * (1.0 if online else 0.3)
+			draw_circle(pos + (part["off"] as Vector2) * boost, float(part["r"]), Color(1.0, 1.0, 1.0, alpha))
 
 	# Backbone arcs.
 	for lp in _link_paths:
 		var active: bool = online_cities.has(lp["a"]) and online_cities.has(lp["b"])
 		var pts: PackedVector2Array = lp["pts"]
 		if active:
-			draw_polyline(pts, Color(UiKit.CYAN, 0.07), 5.0, true)
-			draw_polyline(pts, Color(UiKit.CYAN, 0.62), 1.6, true)
+			draw_polyline(pts, Color(UiKit.ICE, 0.07), 5.0, true)
+			draw_polyline(pts, Color(UiKit.ICE, 0.62), 1.9, true)
 		else:
-			draw_polyline(pts, Color(UiKit.CYAN, 0.10), 1.0, true)
+			draw_polyline(pts, Color(1.0, 1.0, 1.0, 0.08), 1.5, true)
 
 	# Data pulses along active arcs.
 	for k in _link_paths.size():
@@ -274,8 +275,8 @@ func _draw() -> void:
 		for j in 2:
 			var u: float = fposmod(_time * 0.11 + float(k) * 0.137 + float(j) * 0.5, 1.0)
 			var p: Vector2 = _arc_point(p0, p2, u)
-			draw_circle(p, 6.0, Color(UiKit.CYAN, 0.12))
-			draw_circle(p, 2.3, Color(0.86, 0.98, 1.0, 0.95))
+			draw_circle(p, 5.0, Color(UiKit.ICE, 0.10))
+			draw_circle(p, 2.0, Color(1.0, 1.0, 1.0, 0.92))
 
 	# Nodes.
 	for i in Catalog.CITIES.size():
@@ -298,15 +299,15 @@ func _city_pos(city_id: String) -> Vector2:
 func _draw_free_node(city: Dictionary, idx: int, pos: Vector2, hovered: bool, selected: bool, setup_mode: bool) -> void:
 	var pulse: float = 0.5 + 0.5 * sin(_time * 2.4 + float(idx) * 0.9)
 	if setup_mode:
-		draw_arc(pos, 8.5 + pulse * 6.0, 0.0, TAU, 28, Color(UiKit.CYAN, 0.08 + 0.22 * pulse), 1.4, true)
-	draw_circle(pos, 4.4, Color("0a121d"))
-	draw_arc(pos, 5.3, 0.0, TAU, 24, Color(0.60, 0.70, 0.84, 0.85 if (hovered or selected or setup_mode) else 0.5), 1.5, true)
+		draw_arc(pos, 8.5 + pulse * 5.0, 0.0, TAU, 28, Color(UiKit.ICE, 0.06 + 0.18 * pulse), 1.8, true)
+	draw_circle(pos, 4.4, Color("0c0e10"))
+	draw_arc(pos, 5.3, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, 0.8 if (hovered or selected or setup_mode) else 0.45), 1.9, true)
 	if hovered or selected:
-		draw_arc(pos, 11.5, 0.0, TAU, 32, Color(UiKit.CYAN, 0.8), 1.6, true)
-		draw_line(pos + Vector2(-2.6, 0), pos + Vector2(2.6, 0), UiKit.CYAN, 1.6, true)
-		draw_line(pos + Vector2(0, -2.6), pos + Vector2(0, 2.6), UiKit.CYAN, 1.6, true)
+		draw_arc(pos, 11.5, 0.0, TAU, 32, Color(UiKit.ICE, 0.75), 1.9, true)
+		draw_line(pos + Vector2(-3.0, 0), pos + Vector2(3.0, 0), UiKit.ICE, 1.9, true)
+		draw_line(pos + Vector2(0, -3.0), pos + Vector2(0, 3.0), UiKit.ICE, 1.9, true)
 	if hovered or selected:
-		_draw_pill(pos + Vector2(0, -25), str(city["name"]), UiKit.TEXT, Color("0b121d", 0.94), Color(UiKit.CYAN, 0.4), 11)
+		_draw_pill(pos + Vector2(0, -25), str(city["name"]), UiKit.TEXT, Color("0c0e10", 0.94), Color(UiKit.ICE, 0.35), 11)
 
 
 func _draw_owned_node(city: Dictionary, center: Dictionary, diff: Dictionary, pos: Vector2, hovered: bool, selected: bool) -> void:
@@ -315,28 +316,28 @@ func _draw_owned_node(city: Dictionary, center: Dictionary, diff: Dictionary, po
 	var overheat: bool = online and float(m["efficiency"]) < 0.999
 	var level: int = int(center["level"])
 
-	# Glow + ring
-	var glow_a: float = 0.075 if online else 0.04
-	draw_circle(pos, 24.0, Color(UiKit.CYAN, glow_a * 0.5))
-	draw_circle(pos, 14.0, Color(UiKit.CYAN, glow_a))
-	var ring_color: Color = Color("d7edf8") if online else Color(UiKit.AMBER, 0.95)
+	# Halo + ring: off-white by default, amber only for construction / overheat.
+	var glow_a: float = 0.05 if online else 0.03
+	draw_circle(pos, 22.0, Color(UiKit.ICE, glow_a * 0.5))
+	draw_circle(pos, 13.0, Color(UiKit.ICE, glow_a))
+	var ring_color: Color = Color("e8eaec") if online else Color(UiKit.AMBER, 0.9)
 	if overheat:
-		ring_color = Color("ffd27a")
-	draw_arc(pos, 9.6, 0.0, TAU, 36, ring_color, 2.0, true)
+		ring_color = UiKit.AMBER
+	draw_arc(pos, 9.6, 0.0, TAU, 36, ring_color, 2.3, true)
 
 	if online:
-		draw_circle(pos, 3.7, UiKit.AMBER if overheat else Color("eef9fe"))
+		draw_circle(pos, 3.4, UiKit.AMBER if overheat else Color("f3f5f7"))
 		if overheat:
-			draw_arc(pos, 13.4, 0.0, TAU, 36, Color(UiKit.RED, 0.45), 1.2, true)
+			draw_arc(pos, 13.4, 0.0, TAU, 36, Color(UiKit.RED, 0.45), 1.7, true)
 	else:
 		# dashed "under construction" ring
 		var spin: float = _time * 2.0
-		draw_arc(pos, 11.2, spin, spin + PI * 0.7, 18, UiKit.AMBER, 2.2, true)
-		draw_arc(pos, 11.2, spin + PI, spin + PI * 1.7, 18, UiKit.AMBER, 2.2, true)
+		draw_arc(pos, 11.2, spin, spin + PI * 0.7, 18, UiKit.AMBER, 2.5, true)
+		draw_arc(pos, 11.2, spin + PI, spin + PI * 1.7, 18, UiKit.AMBER, 2.5, true)
 
 	if selected:
-		var pr: float = 17.0 + 2.2 * sin(_time * 3.2)
-		draw_arc(pos, pr, 0.0, TAU, 44, Color(UiKit.CYAN, 0.62), 1.6, true)
+		var pr: float = 16.0 + 1.8 * sin(_time * 3.2)
+		draw_arc(pos, pr, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.6), 1.9, true)
 
 	# Label pill above the node
 	var label_text: String = "Lv.%d" % level
@@ -349,7 +350,7 @@ func _draw_owned_node(city: Dictionary, center: Dictionary, diff: Dictionary, po
 	elif overheat:
 		fg = UiKit.AMBER
 		border = Color(UiKit.AMBER, 0.45)
-	_draw_pill(pos + Vector2(0, -27), label_text, fg, Color("0b121d", 0.94), border, 11)
+	_draw_pill(pos + Vector2(0, -27), label_text, fg, Color("0c0e10", 0.94), border, 11)
 
 	# City name under the node when hovered/selected
 	if hovered or selected:

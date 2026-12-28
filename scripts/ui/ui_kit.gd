@@ -1,30 +1,55 @@
 extends RefCounted
-## Visual language of MLab Founder: palette, Inter fonts, styleboxes, theme and tiny UI helpers.
+## Visual language of DATACORE: one neutral graphite ramp, one restrained ice accent
+## (taken from the app icon) and muted semantic colours only where they carry meaning.
 ## Everything is built in code so the look lives in one place and diffs cleanly.
 
 const Icons = preload("res://scripts/ui/icons.gd")
 
-# Palette
-const BG := Color("060a11")
-const PANEL := Color("0d141f")
-const PANEL_2 := Color("131c2a")
-const INSET := Color("080e17")
+# Neutral ramp — no blue tint on surfaces.
+const BG := Color("08090b")
+const PANEL := Color("0f1114")
+const PANEL_2 := Color("15181c")
+const INSET := Color("0b0d0f")
 const BORDER := Color(1.0, 1.0, 1.0, 0.07)
 const BORDER_STRONG := Color(1.0, 1.0, 1.0, 0.14)
-const TEXT := Color("e8eef6")
-const TEXT_DIM := Color("8c9bb0")
-const TEXT_FAINT := Color("5c6a7e")
-const CYAN := Color("67d8ec")
-const GREEN := Color("3ddc97")
-const AMBER := Color("f5b942")
-const RED := Color("ff6b6b")
-const PURPLE := Color("a78bfa")
-const PRIMARY_BG := Color("dce8f2")
-const PRIMARY_TEXT := Color("0a1220")
+const TEXT := Color("eceef1")
+const TEXT_DIM := Color("8e949c")
+const TEXT_FAINT := Color("5d626a")
+
+# The only accent: cold pale blue from the DATACORE icon. Used sparingly for live data
+# and selection, never for chrome.
+const ICE := Color("a9cfe6")
+
+# Semantic colours, toned down to sit inside the graphite palette.
+const GREEN := Color("9cc6a6")
+const AMBER := Color("d9b36c")
+const RED := Color("d98b86")
+
+const PRIMARY_BG := Color("e8eaec")
+const PRIMARY_TEXT := Color("0b0d0f")
 
 const FONT_DIR := "res://assets/fonts/"
 
+## App icon (icon.png): the cube mark sits in the upper part, the wordmark below it.
+const ICON_TEXTURE: Texture2D = preload("res://icon.png")
+const ICON_MARK_REGION := Rect2(345, 150, 310, 360)
+
 static var _fonts: Dictionary = {}
+
+
+## Square crop of the cube mark from the app icon, for the HUD brand and the start modal.
+static func brand_mark(pixel_size: int) -> TextureRect:
+	var at: AtlasTexture = AtlasTexture.new()
+	at.atlas = ICON_TEXTURE
+	at.region = ICON_MARK_REGION
+	var tr: TextureRect = TextureRect.new()
+	tr.texture = at
+	tr.custom_minimum_size = Vector2(pixel_size, pixel_size)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
 
 
 static func font(weight: String = "regular") -> Font:
@@ -40,13 +65,15 @@ static func font(weight: String = "regular") -> Font:
 	return _fonts.get(weight, _fonts["regular"]) as Font
 
 
-static func sb(bg: Color, radius: int = 12, border: Color = BORDER, border_w: int = 1, mh: float = 14.0, mv: float = 10.0, shadow: int = 0, shadow_col: Color = Color(0, 0, 0, 0.4)) -> StyleBoxFlat:
+## Border widths: 0 = none, 1 is promoted to 2 on purpose. Hairline 1px frames turn into
+## stair-stepped "ladders" at fractional canvas scale, so every frame in the game is at least 2px.
+static func sb(bg: Color, radius: int = 12, border: Color = BORDER, border_w: int = 2, mh: float = 14.0, mv: float = 10.0, shadow: int = 0, shadow_col: Color = Color(0, 0, 0, 0.4)) -> StyleBoxFlat:
 	var s: StyleBoxFlat = StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
 	s.corner_detail = 8
 	s.border_color = border
-	s.set_border_width_all(border_w)
+	s.set_border_width_all(2 if border_w == 1 else border_w)
 	s.content_margin_left = mh
 	s.content_margin_right = mh
 	s.content_margin_top = mv
@@ -97,78 +124,78 @@ static func build_theme() -> Theme:
 
 	# Base button
 	_reg_button(t, "Button",
-		sb(PANEL_2, 10, BORDER, 1, 14, 8), sb(Color("1c2839"), 10, BORDER_STRONG, 1, 14, 8),
-		sb(Color("0c1724"), 10, Color(CYAN, 0.5), 1, 14, 8), sb(Color(INSET, 0.65), 10, Color(1, 1, 1, 0.04), 1, 14, 8),
-		TEXT, Color.WHITE, CYAN, Color(TEXT_FAINT, 0.8))
+		sb(PANEL_2, 10, BORDER, 1, 14, 8), sb(Color("1d2025"), 10, BORDER_STRONG, 1, 14, 8),
+		sb(Color("101215"), 10, Color(ICE, 0.45), 1, 14, 8), sb(Color(INSET, 0.65), 10, Color(1, 1, 1, 0.04), 1, 14, 8),
+		TEXT, Color.WHITE, TEXT, Color(TEXT_FAINT, 0.8))
 
-	# Primary — light, impossible to miss (deploy, start, confirm)
+	# Primary — off-white on graphite, the only filled button
 	_reg_button(t, "PrimaryButton",
-		sb(PRIMARY_BG, 10, Color(1, 1, 1, 0.6), 1, 16, 10), sb(Color.WHITE, 10, Color.WHITE, 1, 16, 10),
-		sb(Color("c3d6e6"), 10, Color.WHITE, 1, 16, 10), sb(Color("1a2433"), 10, Color(1, 1, 1, 0.04), 1, 16, 10),
+		sb(PRIMARY_BG, 10, Color(1, 1, 1, 0.55), 1, 16, 10), sb(Color.WHITE, 10, Color.WHITE, 1, 16, 10),
+		sb(Color("c9cdd1"), 10, Color.WHITE, 1, 16, 10), sb(Color("1c1f23"), 10, Color(1, 1, 1, 0.04), 1, 16, 10),
 		PRIMARY_TEXT, PRIMARY_TEXT, PRIMARY_TEXT, Color(TEXT_FAINT, 0.7), "semibold", 14)
 
-	# Danger — sell / reset
+	# Danger — sell / reset, muted red only as ink and hairline
 	_reg_button(t, "DangerButton",
-		sb(Color(RED, 0.06), 10, Color(RED, 0.30), 1, 14, 8), sb(Color(RED, 0.16), 10, Color(RED, 0.6), 1, 14, 8),
-		sb(Color(RED, 0.26), 10, Color(RED, 0.8), 1, 14, 8), sb(Color(INSET, 0.5), 10, Color(1, 1, 1, 0.04), 1, 14, 8),
-		Color("ff8a8a"), Color("ffd0d0"), Color.WHITE, Color(TEXT_FAINT, 0.6))
+		sb(Color(RED, 0.05), 10, Color(RED, 0.28), 1, 14, 8), sb(Color(RED, 0.14), 10, Color(RED, 0.55), 1, 14, 8),
+		sb(Color(RED, 0.22), 10, Color(RED, 0.75), 1, 14, 8), sb(Color(INSET, 0.5), 10, Color(1, 1, 1, 0.04), 1, 14, 8),
+		Color("e0a5a1"), Color("f4d6d4"), Color.WHITE, Color(TEXT_FAINT, 0.6))
 
-	# Ghost — quiet secondary actions (close, links)
+	# Ghost — quiet secondary actions (links, cancel)
 	_reg_button(t, "GhostButton",
-		sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 10, 6), sb(Color(1, 1, 1, 0.07), 10, Color(1, 1, 1, 0.08), 1, 10, 6),
-		sb(Color(1, 1, 1, 0.12), 10, Color(1, 1, 1, 0.12), 1, 10, 6), sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 10, 6),
+		sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 10, 6), sb(Color(1, 1, 1, 0.06), 10, Color(1, 1, 1, 0.07), 1, 10, 6),
+		sb(Color(1, 1, 1, 0.10), 10, Color(1, 1, 1, 0.12), 1, 10, 6), sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 10, 6),
 		TEXT_DIM, TEXT, TEXT, Color(TEXT_FAINT, 0.6))
 
-	# Small chip / icon buttons
+	# Small icon buttons (close, gear)
 	_reg_button(t, "IconButton",
-		sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 8, 8), sb(Color(1, 1, 1, 0.08), 10, Color(1, 1, 1, 0.08), 1, 8, 8),
-		sb(Color(CYAN, 0.16), 10, Color(CYAN, 0.3), 1, 8, 8), sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 8, 8),
-		TEXT_DIM, TEXT, CYAN, Color(TEXT_FAINT, 0.5), "medium", 13)
+		sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 8, 8), sb(Color(1, 1, 1, 0.07), 10, Color(1, 1, 1, 0.08), 1, 8, 8),
+		sb(Color(1, 1, 1, 0.12), 10, Color(1, 1, 1, 0.14), 1, 8, 8), sb(Color(0, 0, 0, 0), 10, Color(0, 0, 0, 0), 0, 8, 8),
+		TEXT_DIM, TEXT, TEXT, Color(TEXT_FAINT, 0.5), "medium", 13)
 	t.set_constant("h_separation", "IconButton", 0)
 
-	# Sidebar navigation
+	# Sidebar navigation: quiet surface step for the active item, no colour fill
 	_reg_button(t, "SideButton",
-		sb(Color(0, 0, 0, 0), 11, Color(0, 0, 0, 0), 0, 6, 6), sb(Color(1, 1, 1, 0.07), 11, Color(1, 1, 1, 0.08), 1, 6, 6),
-		sb(Color(CYAN, 0.14), 11, Color(CYAN, 0.35), 1, 6, 6), sb(Color(0, 0, 0, 0), 11, Color(0, 0, 0, 0), 0, 6, 6),
-		TEXT_DIM, TEXT, CYAN, Color(TEXT_FAINT, 0.5))
+		sb(Color(0, 0, 0, 0), 11, Color(0, 0, 0, 0), 0, 6, 6), sb(Color(1, 1, 1, 0.05), 11, Color(1, 1, 1, 0.06), 1, 6, 6),
+		sb(Color(1, 1, 1, 0.09), 11, Color(1, 1, 1, 0.12), 1, 6, 6), sb(Color(0, 0, 0, 0), 11, Color(0, 0, 0, 0), 0, 6, 6),
+		TEXT_DIM, TEXT, TEXT, Color(TEXT_FAINT, 0.5))
 	t.set_constant("icon_max_width", "SideButton", 22)
 	t.set_constant("h_separation", "SideButton", 0)
 
 	# Difficulty select cards (toggle buttons)
 	_reg_button(t, "ChoiceButton",
-		sb(PANEL_2, 14, BORDER, 1, 16, 14), sb(Color("1a2536"), 14, BORDER_STRONG, 1, 16, 14),
-		sb(Color(CYAN, 0.10), 14, Color(CYAN, 0.55), 2, 16, 14), sb(PANEL_2, 14, BORDER, 1, 16, 14),
+		sb(PANEL_2, 12, BORDER, 1, 16, 14), sb(Color("1a1d22"), 12, BORDER_STRONG, 1, 16, 14),
+		sb(Color(ICE, 0.05), 12, Color(ICE, 0.5), 1, 16, 14), sb(PANEL_2, 12, BORDER, 1, 16, 14),
 		TEXT, Color.WHITE, TEXT, Color(TEXT_FAINT, 0.7))
 
 	# Panels (PanelContainer variations)
 	t.set_stylebox("panel", "PanelContainer", sb(PANEL, 12, BORDER, 1, 14, 10))
 	t.set_type_variation("KpiCard", "PanelContainer")
-	t.set_stylebox("panel", "KpiCard", sb(Color(PANEL, 0.88), 14, BORDER, 1, 14, 8))
+	t.set_stylebox("panel", "KpiCard", sb(Color(PANEL, 0.9), 12, BORDER, 1, 14, 8))
 	t.set_type_variation("Sidebar", "PanelContainer")
-	t.set_stylebox("panel", "Sidebar", sb(Color(PANEL, 0.9), 16, BORDER, 1, 6, 8))
+	t.set_stylebox("panel", "Sidebar", sb(Color(PANEL, 0.9), 14, BORDER, 1, 6, 8))
 	t.set_type_variation("SitePanel", "PanelContainer")
-	t.set_stylebox("panel", "SitePanel", sb(Color("0c131e", 0.97), 18, BORDER_STRONG, 1, 16, 14, 26, Color(0, 0, 0, 0.5)))
+	t.set_stylebox("panel", "SitePanel", sb(Color("0e1013", 0.975), 16, BORDER_STRONG, 1, 16, 14, 24, Color(0, 0, 0, 0.45)))
 	t.set_type_variation("Card", "PanelContainer")
 	t.set_stylebox("panel", "Card", sb(PANEL_2, 12, BORDER, 1, 12, 10))
 	t.set_type_variation("InsetCard", "PanelContainer")
 	t.set_stylebox("panel", "InsetCard", sb(INSET, 10, Color(1, 1, 1, 0.05), 1, 10, 8))
 	t.set_type_variation("InfoCard", "PanelContainer")
-	t.set_stylebox("panel", "InfoCard", sb(Color(CYAN, 0.06), 12, Color(CYAN, 0.18), 1, 12, 10))
+	t.set_stylebox("panel", "InfoCard", sb(Color(1, 1, 1, 0.035), 12, Color(1, 1, 1, 0.09), 1, 12, 10))
 	t.set_type_variation("WarnCard", "PanelContainer")
-	t.set_stylebox("panel", "WarnCard", sb(Color(RED, 0.07), 12, Color(RED, 0.28), 1, 12, 10))
+	t.set_stylebox("panel", "WarnCard", sb(Color(RED, 0.06), 12, Color(RED, 0.25), 1, 12, 10))
 	t.set_type_variation("Pill", "PanelContainer")
-	t.set_stylebox("panel", "Pill", sb(Color(PANEL, 0.88), 14, BORDER, 1, 11, 5))
+	t.set_stylebox("panel", "Pill", sb(Color(PANEL, 0.9), 12, BORDER, 1, 11, 5))
 	t.set_type_variation("Ticker", "PanelContainer")
-	t.set_stylebox("panel", "Ticker", sb(Color(PANEL, 0.82), 12, BORDER, 1, 14, 6))
+	t.set_stylebox("panel", "Ticker", sb(Color(PANEL, 0.82), 10, BORDER, 1, 14, 6))
 	t.set_type_variation("Modal", "PanelContainer")
-	t.set_stylebox("panel", "Modal", sb(Color("0c131e", 0.985), 20, BORDER_STRONG, 1, 24, 20, 36, Color(0, 0, 0, 0.55)))
+	t.set_stylebox("panel", "Modal", sb(Color("0e1013", 0.985), 18, BORDER_STRONG, 1, 24, 20, 32, Color(0, 0, 0, 0.5)))
 	t.set_type_variation("Toast", "PanelContainer")
-	t.set_stylebox("panel", "Toast", sb(Color(PANEL_2, 0.97), 12, BORDER_STRONG, 1, 14, 8, 14, Color(0, 0, 0, 0.4)))
+	t.set_stylebox("panel", "Toast", sb(Color(PANEL_2, 0.98), 10, BORDER_STRONG, 1, 14, 8, 12, Color(0, 0, 0, 0.35)))
 	t.set_type_variation("ToastBad", "PanelContainer")
-	t.set_stylebox("panel", "ToastBad", sb(Color("2a1418"), 12, Color(RED, 0.5), 1, 14, 8, 14, Color(0, 0, 0, 0.45)))
+	t.set_stylebox("panel", "ToastBad", sb(Color("1c1213"), 10, Color(RED, 0.4), 1, 14, 8, 12, Color(0, 0, 0, 0.35)))
 
 	# Tooltips
-	t.set_stylebox("panel", "TooltipPanel", sb(Color("111a28"), 8, BORDER_STRONG, 1, 10, 6))
+	t.set_stylebox("panel", "TooltipPanel", sb(Color("16191d"), 8, BORDER_STRONG, 1, 10, 6))
 	t.set_font("font", "TooltipLabel", font("regular"))
 	t.set_font_size("font_size", "TooltipLabel", 12)
 	t.set_color("font_color", "TooltipLabel", TEXT)
@@ -177,9 +204,8 @@ static func build_theme() -> Theme:
 	t.set_stylebox("scroll", "VScrollBar", sb(Color(1, 1, 1, 0.03), 3, Color(0, 0, 0, 0), 0, 3, 3))
 	t.set_stylebox("grabber", "VScrollBar", sb(Color(1, 1, 1, 0.16), 3, Color(0, 0, 0, 0), 0, 3, 3))
 	t.set_stylebox("grabber_highlight", "VScrollBar", sb(Color(1, 1, 1, 0.28), 3, Color(0, 0, 0, 0), 0, 3, 3))
-	t.set_stylebox("grabber_pressed", "VScrollBar", sb(Color(CYAN, 0.5), 3, Color(0, 0, 0, 0), 0, 3, 3))
+	t.set_stylebox("grabber_pressed", "VScrollBar", sb(Color(1, 1, 1, 0.4), 3, Color(0, 0, 0, 0), 0, 3, 3))
 
-	# Sliders / separators / line edit (used by modals)
 	t.set_stylebox("separator", "HSeparator", sb(Color(1, 1, 1, 0.07), 0, Color(0, 0, 0, 0), 0, 0, 0))
 	t.set_constant("separation", "HSeparator", 1)
 	return t
@@ -240,19 +266,6 @@ static func spacer(expand: bool = true, min_size: Vector2 = Vector2.ZERO) -> Con
 static func panel(variation: String = "Card") -> PanelContainer:
 	var p: PanelContainer = PanelContainer.new()
 	p.theme_type_variation = variation
-	return p
-
-
-static func pill(text: String, color: Color = TEXT_DIM, variation: String = "Pill") -> PanelContainer:
-	var p: PanelContainer = panel(variation)
-	var h: HBoxContainer = hbox(6)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dot: Label = label("●", 8, color)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(dot)
-	h.add_child(label(text, 12, color, "medium"))
-	p.add_child(h)
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
 

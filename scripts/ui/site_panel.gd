@@ -243,7 +243,7 @@ func _build_owned(center: Dictionary) -> void:
 	_refs["tps_line"] = _mono_label("0 TPS", 15, UiKit.TEXT, "mono_semibold")
 	v.add_child(_refs["tps_line"])
 
-	_refs["load_bar"] = UiKit.bar(UiKit.CYAN, 6.0)
+	_refs["load_bar"] = UiKit.bar(UiKit.ICE, 6.0)
 	v.add_child(_refs["load_bar"])
 
 	var top2: HBoxContainer = UiKit.hbox(6)
@@ -283,7 +283,7 @@ func _build_owned(center: Dictionary) -> void:
 	var cap_k: float = float(Catalog.level(level)["cooling_cap"]) * float(diff["cooling_mult"])
 	ctv.add_child(UiKit.label("Лимит Lv.%d: %s" % [level, Fmt.heat_k(cap_k)], 11, UiKit.TEXT_DIM))
 	ch.add_child(ctv)
-	var cbtn: Button = UiKit.button("Улучшить", "", "cooling", UiKit.CYAN)
+	var cbtn: Button = UiKit.button("Улучшить • $—", "", "cooling", UiKit.TEXT_DIM)
 	cbtn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cbtn.pressed.connect(func() -> void: action.emit("buy_cooling", city_id))
 	_refs["cool_btn"] = cbtn
@@ -328,7 +328,7 @@ func _build_owned(center: Dictionary) -> void:
 	_content.add_child(orch)
 
 	# --- Sell
-	var sell: Button = UiKit.button("Снести DC", "DangerButton", "trash", Color("ff8a8a"))
+	var sell: Button = UiKit.button("Снести DC", "DangerButton", "trash", Color("e0a5a1"))
 	sell.pressed.connect(func() -> void: action.emit("sell", city_id))
 	_refs["sell_btn"] = sell
 	_content.add_child(sell)
@@ -347,7 +347,7 @@ func _add_gpu_card(gid: String, diff: Dictionary) -> void:
 
 	var top: HBoxContainer = UiKit.hbox(6)
 	top.add_child(UiKit.label(str(g["name"]), 14, UiKit.TEXT, "semibold"))
-	var count_lbl: Label = UiKit.label("", 12, UiKit.CYAN, "semibold")
+	var count_lbl: Label = _mono_label("", 11, UiKit.TEXT_DIM, "mono")
 	count_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(count_lbl)
 	top.add_child(UiKit.spacer(true))
@@ -437,7 +437,7 @@ func _refresh_dynamic() -> void:
 
 	var load_bar: ProgressBar = _refs["load_bar"]
 	if online:
-		_set_bar("load_bar", load_bar, float(m["gpu_count"]) / maxf(1.0, float(m["slots"])), UiKit.CYAN)
+		_set_bar("load_bar", load_bar, float(m["gpu_count"]) / maxf(1.0, float(m["slots"])), UiKit.ICE)
 	else:
 		_set_bar("load_bar", load_bar, 1.0 - float(m["build_remaining"]) / Balance.DEPLOY_TIME, UiKit.AMBER)
 
